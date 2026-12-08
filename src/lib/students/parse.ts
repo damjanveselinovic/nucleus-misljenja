@@ -7,7 +7,7 @@
  *   teacher column (H/J/L) holds a name. Blank or "/" means "assigned later".
  * - Column E is ignored entirely.
  */
-import { cleanText, foldText } from "./search";
+import { cleanText, foldText } from "./search.ts";
 import {
   CATEGORIES,
   type Assignment,
@@ -16,7 +16,7 @@ import {
   type StudentRoster,
   type SubjectCode,
   type Teacher,
-} from "./types";
+} from "./types.ts";
 
 export const HEADER_ROW = 2;
 export const FIRST_DATA_ROW = 3;
@@ -115,8 +115,11 @@ export function compareStudents(a: Student, b: Student): number {
 
 /** Thrown when the sheet cannot be trusted, e.g. missing or duplicate IDs. */
 export class RosterDataError extends Error {
-  constructor(readonly problems: string[]) {
+  readonly problems: string[];
+
+  constructor(problems: string[]) {
     super(`Spisak učenika nije učitan: ${problems.join(" ")}`);
+    this.problems = problems;
     this.name = "RosterDataError";
   }
 }

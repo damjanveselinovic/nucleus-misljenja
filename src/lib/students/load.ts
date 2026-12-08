@@ -2,21 +2,33 @@ import "server-only";
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import { connection } from "next/server";
-import { HEADER_ROW, RosterDataError, parseRoster, validateHeader, type SheetRow } from "./parse";
+import { getPool } from "../db";
 import type { RosterResult, StudentRoster } from "./types";
+import { parseWorkbook } from "./workbook";
 
-/** Source workbook (also the export template), kept outside `public/` and ignored by git. */
+export { cellText } from "./workbook";
+
+/** Local template (default source), kept outside `public/` and ignored by git. */
 export const ROSTER_RELATIVE_PATH = "data/private/Misljenja dec 2026.xlsx";
-const SHEET_NAME = "List1";
-/** Columns A–M; everything to the right is ignored. */
-const LAST_COLUMN = 13;
 
 /**
- * Path of the workbook. `ROSTER_XLSX_PATH` (server env) can point to another
- * copy, e.g. a reordered test template; by default the private template.
+ * Where the template comes from, chosen by the server env ROSTER_SOURCE:
+ * - "file" (default): the local file, for development;
+ * - "database": the active row of roster_templates (set on hosting, filled
+ *   with `npm run roster:import`).
+ * The student list and the export both read through `readRosterWorkbook`,
+ * so they always use the same source.
  */
+type RosterSource = "file" | "database";
+
+function rosterSource(): RosterSource | null {
+  const value = (process.env.ROSTER_SOURCE ?? "file").trim().toLowerCase();
+  return value === "file" || value === "database" ? value : null;
+}
+
+/** `ROSTER_XLSX_PATH` (server env) can point to another local copy, e.g. a test template. */
 function rosterPath(): { absolute: string; display: string } {
   const override = process.env.ROSTER_XLSX_PATH?.trim();
   const display = override || ROSTER_RELATIVE_PATH;
@@ -24,16 +36,41 @@ function rosterPath(): { absolute: string; display: string } {
   return { absolute: path.resolve(/* turbopackIgnore: true */ process.cwd(), display), display };
 }
 
-export function cellText(cell: ExcelJS.Cell): string {
-  const value = cell.value;
-  if (value == null) return "";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (value instanceof Date) return value.toISOString();
-  if ("richText" in value) return value.richText.map((part) => part.text).join("");
-  if ("result" in value) return value.result == null ? "" : String(value.result);
-  if ("text" in value) return String(value.text);
-  return cell.text ?? "";
+type TemplateBytes =
+  | { status: "ok"; data: Uint8Array; label: string }
+  | Exclude<RosterResult, { status: "ok" }>;
+
+async function readTemplateBytes(): Promise<TemplateBytes> {
+  const source = rosterSource();
+  if (!source) {
+    return { status: "error", message: "ROSTER_SOURCE mora biti „file” ili „database”." };
+  }
+
+  if (source === "database") {
+    const { rows } = await getPool().query<{ content: Buffer; file_name: string }>(
+      "select content, file_name from roster_templates where is_active",
+    );
+    if (!rows[0]) {
+      return {
+        status: "missing",
+        message: "U bazi nema učitanog Excel šablona. Lokalno pokrenite „npm run roster:import” (koristi istu bazu).",
+      };
+    }
+    return { status: "ok", data: rows[0].content, label: `${rows[0].file_name} (iz baze)` };
+  }
+
+  const { absolute, display } = rosterPath();
+  try {
+    return { status: "ok", data: await readFile(/* turbopackIgnore: true */ absolute), label: display };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return {
+        status: "missing",
+        message: `Za lokalni razvoj postavite fajl na putanju ${display} (u korenu projekta, list „List1”) i osvežite stranicu. Folder data/private/ se ne čuva u gitu.`,
+      };
+    }
+    throw error;
+  }
 }
 
 export type RosterWorkbookResult =
@@ -41,60 +78,27 @@ export type RosterWorkbookResult =
   | Exclude<RosterResult, { status: "ok" }>;
 
 /**
- * Reads the workbook from disk on every call (it is the source of truth and
- * may be replaced while the app runs). The file itself is never written; the
- * returned workbook is an in-memory copy, and the roster (IDs, row numbers)
- * comes from that same copy.
+ * Reads the template on every call (it may be replaced while the app runs).
+ * The source itself is never written; the returned workbook is an in-memory
+ * copy, and the roster (IDs, row numbers) comes from that same copy.
  */
 export async function readRosterWorkbook(): Promise<RosterWorkbookResult> {
-  // Never read the workbook at build time; always read it per request.
+  // Never read the template at build time; always per request.
   await connection();
-  const { absolute, display } = rosterPath();
-
-  let buffer: Buffer;
-  try {
-    buffer = await readFile(/* turbopackIgnore: true */ absolute);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { status: "missing", relativePath: display };
-    }
-    throw error;
-  }
-
-  const workbook = new ExcelJS.Workbook();
-  try {
-    // exceljs's declared Buffer type predates Node's generic Buffer<T>.
-    await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
-  } catch {
-    return { status: "error", message: `Fajl ${display} nije ispravan Excel (.xlsx) fajl.` };
-  }
-
-  const sheet = workbook.getWorksheet(SHEET_NAME);
-  if (!sheet) {
-    return { status: "error", message: `U fajlu ${display} ne postoji list „${SHEET_NAME}”.` };
-  }
-
-  const rows: SheetRow[] = [];
-  sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    const cells: string[] = [];
-    for (let column = 1; column <= LAST_COLUMN; column++) {
-      cells.push(cellText(row.getCell(column)));
-    }
-    rows.push({ rowNumber, cells });
-  });
-
-  const headerError = validateHeader(rows.find((r) => r.rowNumber === HEADER_ROW)?.cells ?? []);
-  if (headerError) return { status: "error", message: headerError };
-
-  try {
-    return { status: "ok", workbook, sheet, roster: parseRoster(rows) };
-  } catch (error) {
-    if (error instanceof RosterDataError) return { status: "error", message: error.message };
-    throw error;
-  }
+  const bytes = await readTemplateBytes();
+  if (bytes.status !== "ok") return bytes;
+  return parseWorkbook(bytes.data, bytes.label);
 }
 
 export async function loadRoster(): Promise<RosterResult> {
-  const result = await readRosterWorkbook();
-  return result.status === "ok" ? { status: "ok", roster: result.roster } : result;
+  // Outside the try: during the build this must stop prerendering, not be caught.
+  await connection();
+  try {
+    const result = await readRosterWorkbook();
+    return result.status === "ok" ? { status: "ok", roster: result.roster } : result;
+  } catch (error) {
+    // Never echo the error itself: database errors may describe the connection.
+    console.error("[roster] load failed:", error instanceof Error ? error.message : error);
+    return { status: "error", message: "Spisak učenika trenutno nije dostupan (šablon nije moguće pročitati). Pokušajte ponovo." };
+  }
 }

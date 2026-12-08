@@ -34,7 +34,7 @@ export async function buildFilledWorkbook(period: OpinionPeriod): Promise<Filled
   const [template, opinions] = await Promise.all([readRosterWorkbook(), listCurrentOpinions(period.id)]);
 
   if (template.status === "missing") {
-    return { status: "unavailable", message: `Excel šablon nije pronađen (${template.relativePath}).` };
+    return { status: "unavailable", message: `Excel šablon nije pronađen. ${template.message}` };
   }
   if (template.status === "error") return { status: "unavailable", message: template.message };
 

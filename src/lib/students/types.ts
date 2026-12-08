@@ -99,5 +99,5 @@ export interface StudentRoster {
 
 export type RosterResult =
   | { status: "ok"; roster: StudentRoster }
-  | { status: "missing"; relativePath: string }
+  | { status: "missing"; message: string }
   | { status: "error"; message: string };

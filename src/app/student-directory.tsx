@@ -78,14 +78,8 @@ export async function StudentDirectory({ searchParams }: { searchParams: SearchP
 
   if (result.status === "missing") {
     return (
-      <Notice title="Excel fajl sa spiskom učenika nije pronađen.">
-        <p>
-          Za lokalni razvoj postavite fajl na putanju{" "}
-          <code className="rounded bg-black/5 px-1 py-0.5 font-mono text-[0.9em] dark:bg-white/10">
-            {result.relativePath}
-          </code>{" "}
-          (u korenu projekta, list „List1”) i osvežite stranicu. Folder <code>data/private/</code> se ne čuva u gitu.
-        </p>
+      <Notice title="Excel šablon sa spiskom učenika nije pronađen.">
+        <p>{result.message}</p>
       </Notice>
     );
   }
