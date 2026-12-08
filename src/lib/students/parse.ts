@@ -7,6 +7,7 @@
  *   teacher column (H/J/L) holds a name. Blank or "/" means "assigned later".
  * - Column E is ignored entirely.
  */
+import { parseGroups } from "./groups.ts";
 import { cleanText, foldText } from "./search.ts";
 import {
   CATEGORIES,
@@ -193,6 +194,7 @@ export function parseRoster(rows: SheetRow[]): StudentRoster {
       subjects,
       program: cell(COL.program),
       group: cell(COL.group),
+      groups: parseGroups(cell(COL.group)),
       assignments,
       pendingCategories,
     });

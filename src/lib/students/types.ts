@@ -77,7 +77,10 @@ export interface Student {
   /** Subjects confirmed by column D. Empty when D is blank or "/". */
   subjects: SubjectCode[];
   program: string;
+  /** Column G as written (shown in the list; never rewritten). */
   group: string;
+  /** Group codes recognised in column G, e.g. "N11N2" -> ["N11", "N2"]. */
+  groups: string[];
   assignments: Assignment[];
   /** Categories confirmed by column D whose teacher is not assigned yet. */
   pendingCategories: CategoryKey[];

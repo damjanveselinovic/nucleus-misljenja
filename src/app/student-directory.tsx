@@ -125,6 +125,8 @@ export async function StudentDirectory({ searchParams }: { searchParams: SearchP
         teachers={teachers}
         initialQuery={firstParam(params.q)}
         initialTeacherKey={firstParam(params.nastavnik)}
+        initialGroups={firstParam(params.grupe).split(",").map((g) => g.trim().toUpperCase()).filter(Boolean)}
+        initialTerms={firstParam(params.termin).split(",").map((t) => t.trim()).filter(Boolean)}
         opinions={opinions}
         reports={reports}
         role={session.role}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { SavedOpinion } from "@/lib/opinions/types";
 import { countOpen, sortReports, type RosterReport } from "@/lib/reports/types";
+import { TERMS, groupRank, passingGroups, sortGroups } from "@/lib/students/groups";
 import { matchesTokens, nameHaystacks, queryTokens } from "@/lib/students/search";
 import {
   CATEGORIES,
@@ -15,6 +16,9 @@ import {
 import { saveOpinionAction } from "./actions";
 import { AppFrame, AppHeader, type Role } from "./app-header";
 import { DownloadErrorAlert, DownloadTableButton, useTableDownload } from "./download-table-button";
+import { GroupFilter, type FilterSelection } from "./group-filter";
+import { SendNoteButton } from "./note-form";
+import { AdminNotes } from "./notes-admin";
 import { OpinionField } from "./opinion-field";
 import { OpinionStore } from "./opinion-store";
 import { ExtraStudentForm, MissingStudentForm } from "./report-forms";
@@ -54,13 +58,18 @@ function assignmentLabel(assignment: Assignment): string {
   return `${label} · ${assignment.subjects.map((s) => SUBJECT_LABELS[s].toLowerCase()).join(", ")}`;
 }
 
-/** Keeps the current search and teacher in the URL so a refresh keeps them. */
-function syncUrl(query: string, teacherKey: string) {
+/** Keeps search, teacher, groups and terms in the URL so a refresh keeps them. */
+function syncUrl(query: string, teacherKey: string, filter: FilterSelection) {
+  const { groups, terms } = filter;
   const url = new URL(window.location.href);
   if (query.trim()) url.searchParams.set("q", query);
   else url.searchParams.delete("q");
   if (teacherKey) url.searchParams.set("nastavnik", teacherKey);
   else url.searchParams.delete("nastavnik");
+  if (groups.size) url.searchParams.set("grupe", sortGroups(groups).join(","));
+  else url.searchParams.delete("grupe");
+  if (terms.size) url.searchParams.set("termin", TERMS.filter((t) => terms.has(t.key)).map((t) => t.key).join(","));
+  else url.searchParams.delete("termin");
   window.history.replaceState(window.history.state, "", url);
 }
 
@@ -69,6 +78,8 @@ export function StudentBrowser({
   teachers,
   initialQuery,
   initialTeacherKey,
+  initialGroups,
+  initialTerms,
   opinions,
   reports,
   role,
@@ -79,6 +90,8 @@ export function StudentBrowser({
   teachers: Teacher[];
   initialQuery: string;
   initialTeacherKey: string;
+  initialGroups: string[];
+  initialTerms: string[];
   opinions: OpinionsProp;
   reports: ReportsProp;
   /** UI only; the server enforces the same rules in every action and route. */
@@ -110,10 +123,33 @@ export function StudentBrowser({
     return () => window.removeEventListener("beforeunload", warn);
   }, [store]);
 
+  // `students` arrive sorted by surname, then name (server); `nameOrder` keeps
+  // that order as the tie-breaker within a group.
   const index = useMemo(
-    () => students.map((student) => ({ student, haystacks: nameHaystacks(student.firstName, student.lastName) })),
+    () =>
+      students.map((student, nameOrder) => ({
+        student,
+        nameOrder,
+        haystacks: nameHaystacks(student.firstName, student.lastName),
+      })),
     [students],
   );
+
+  // Every group found in column G, in list order; the same for every teacher.
+  const groupOptions = useMemo(() => sortGroups(students.flatMap((s) => s.groups)), [students]);
+  const groupRankOf = useMemo(() => new Map(groupOptions.map((g, i) => [g, i])), [groupOptions]);
+  const [selectedGroups, setSelectedGroups] = useState<Set<string>>(
+    () => new Set(initialGroups.filter((g) => groupOptions.includes(g))),
+  );
+  const [selectedTerms, setSelectedTerms] = useState<Set<string>>(
+    () => new Set(initialTerms.filter((t) => TERMS.some((term) => term.key === t))),
+  );
+  // Groups passing "Termin" AND "Grupe" together; null = no filter.
+  const passing = useMemo(
+    () => passingGroups(groupOptions, selectedGroups, selectedTerms),
+    [groupOptions, selectedGroups, selectedTerms],
+  );
+  const filter: FilterSelection = { groups: selectedGroups, terms: selectedTerms };
 
   const selectedTeacher = teachers.find((t) => t.key === teacherKey);
   // Preview is addressed by student ID (column A), never by name.
@@ -146,17 +182,38 @@ export function StudentBrowser({
     [index, teacherKey],
   );
 
-  const tokens = queryTokens(query);
-  const results = tokens.length ? scoped.filter(({ haystacks }) => matchesTokens(haystacks, tokens)) : scoped;
+  const tokens = useMemo(() => queryTokens(query), [query]);
+  const groupFilterActive = passing !== null;
+  const filtering = tokens.length > 0 || groupFilterActive;
+  // Name search, teacher, term and group filter combine; a student with
+  // several groups matches if any of them passes and still appears once.
+  // Order: first passing group S1…S12, N1…N12, others; then surname, name.
+  const results = useMemo(() => {
+    const matching = scoped.filter(
+      ({ student, haystacks }) =>
+        (tokens.length === 0 || matchesTokens(haystacks, tokens)) &&
+        (passing === null || student.groups.some((g) => passing.has(g))),
+    );
+    return matching
+      .map((item) => ({ item, rank: groupRank(item.student.groups, groupRankOf, passing ?? undefined) }))
+      .sort((a, b) => a.rank - b.rank || a.item.nameOrder - b.item.nameOrder)
+      .map(({ item }) => item);
+  }, [scoped, tokens, passing, groupRankOf]);
 
   function changeQuery(value: string) {
     setQuery(value);
-    syncUrl(value, teacherKey);
+    syncUrl(value, teacherKey, filter);
   }
 
   function changeTeacher(value: string) {
     setTeacherKey(value);
-    syncUrl(query, value);
+    syncUrl(query, value, filter);
+  }
+
+  function changeFilter(next: FilterSelection) {
+    setSelectedGroups(next.groups);
+    setSelectedTerms(next.terms);
+    syncUrl(query, teacherKey, next);
   }
 
   return (
@@ -167,20 +224,28 @@ export function StudentBrowser({
         isTestPeriod={isTestPeriod}
         confirmLogout={confirmLogout}
         sideTool={
-          isAdmin && reports.available ? (
-            <button type="button" onClick={() => setDialog({ kind: "reports" })} className={BUTTON.secondary}>
-              Prijave spiska
-              <span
-                data-open-reports={openReports}
-                aria-label={`otvorenih: ${openReports}`}
-                className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${
-                  openReports ? "bg-amber-200 text-amber-950" : "bg-zinc-100 text-zinc-600"
-                }`}
-              >
-                {openReports}
-              </span>
-            </button>
-          ) : null
+          isAdmin ? (
+            <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-start sm:gap-2">
+              {reports.available ? (
+                <button type="button" onClick={() => setDialog({ kind: "reports" })} className={BUTTON.secondary}>
+                  Prijave spiska
+                  <span
+                    data-open-reports={openReports}
+                    aria-label={`otvorenih: ${openReports}`}
+                    className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums ${
+                      openReports ? "bg-amber-200 text-amber-950" : "bg-zinc-100 text-zinc-600"
+                    }`}
+                  >
+                    {openReports}
+                  </span>
+                </button>
+              ) : null}
+              <AdminNotes />
+            </div>
+          ) : (
+            // Teachers only; the chosen teacher (if any) is the default name.
+            <SendNoteButton teachers={teachers} currentTeacherKey={teacherKey} />
+          )
         }
         // The export always covers the whole list, regardless of search or teacher.
         primaryAction={isAdmin ? <DownloadTableButton status={download.status} onClick={download.download} /> : null}
@@ -192,17 +257,25 @@ export function StudentBrowser({
           <label htmlFor={searchId} className={LABEL}>
             Pretraži učenike
           </label>
-          <input
-            id={searchId}
-            type="search"
-            value={query}
-            onChange={(e) => changeQuery(e.target.value)}
-            placeholder="Ime ili prezime"
-            autoComplete="off"
-            spellCheck={false}
-            enterKeyHint="search"
-            className={INPUT}
-          />
+          <div className="flex gap-2">
+            <input
+              id={searchId}
+              type="search"
+              value={query}
+              onChange={(e) => changeQuery(e.target.value)}
+              placeholder="Ime ili prezime"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              className={`${INPUT} min-w-0 flex-1`}
+            />
+            <GroupFilter
+              options={groupOptions}
+              selected={selectedGroups}
+              selectedTerms={selectedTerms}
+              onChange={changeFilter}
+            />
+          </div>
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={teacherId} className={LABEL}>
@@ -221,17 +294,22 @@ export function StudentBrowser({
 
       <div className="-mb-2 flex min-h-9 flex-wrap items-center justify-between gap-2">
         <p aria-live="polite" className="text-sm text-zinc-600">
-          {tokens.length ? (
+          {filtering ? (
             <>
-              Pronađeno <strong className="font-semibold text-zinc-900">{results.length}</strong> od {scoped.length}{" "}
-              {studentsLabel(scoped.length)}
+              Prikazano <strong data-visible-count className="font-semibold text-zinc-900">{results.length}</strong> od{" "}
+              {scoped.length} {studentsLabel(scoped.length)}
             </>
           ) : (
             <>
-              <strong className="font-semibold text-zinc-900">{results.length}</strong> {studentsLabel(results.length)}
+              <strong data-visible-count className="font-semibold text-zinc-900">{results.length}</strong>{" "}
+              {studentsLabel(results.length)}
             </>
           )}
           {selectedTeacher ? <> · nastavnik: {selectedTeacher.name}</> : null}
+          {selectedTerms.size ? (
+            <> · termin: {TERMS.filter((t) => selectedTerms.has(t.key)).map((t) => t.label).join(", ")}</>
+          ) : null}
+          {selectedGroups.size ? <> · grupe: {sortGroups(selectedGroups).join(", ")}</> : null}
         </p>
         {selectedTeacher && canReport ? (
           <button type="button" onClick={() => setDialog({ kind: "missing" })} className={BUTTON.secondary}>
@@ -249,7 +327,11 @@ export function StudentBrowser({
       {results.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-300 px-4 py-10 text-center">
           <p className="font-medium text-zinc-900">
-            {tokens.length ? `Nema učenika koji odgovaraju pretrazi „${query.trim()}”.` : "Nema učenika u ovom spisku."}
+            {tokens.length
+              ? `Nema učenika koji odgovaraju pretrazi „${query.trim()}”${groupFilterActive ? " uz izabrani filter" : ""}.`
+              : groupFilterActive
+                ? "Nema učenika za izabrani termin i grupe."
+                : "Nema učenika u ovom spisku."}
           </p>
           {tokens.length && selectedTeacher ? (
             <p className="mt-1 text-sm text-zinc-600">Pretraga je ograničena na učenike nastavnika {selectedTeacher.name}.</p>
@@ -258,6 +340,15 @@ export function StudentBrowser({
             {tokens.length ? (
               <button type="button" onClick={() => changeQuery("")} className={BUTTON.secondary}>
                 Obriši pretragu
+              </button>
+            ) : null}
+            {groupFilterActive ? (
+              <button
+                type="button"
+                onClick={() => changeFilter({ groups: new Set(), terms: new Set() })}
+                className={BUTTON.secondary}
+              >
+                Poništi filter
               </button>
             ) : null}
             {selectedTeacher ? (
