@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { messageSections, parentMessage, type MessageSection } from "@/lib/opinions/message";
 import { getStudentOpinionsAction } from "./actions";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, Modal } from "./modal";
+import { Modal } from "./modal";
+import { ALERT, BUTTON, TONE } from "./ui";
 
 type LoadState =
   | { state: "loading" }
@@ -80,11 +81,11 @@ export function StudentPreview({
       footer={
         canCopy && load.state === "ready" && load.sections.length > 0 ? (
           <>
-            <button type="button" onClick={copyMessage} className={BUTTON_PRIMARY}>
+            <button type="button" onClick={copyMessage} className={BUTTON.primary}>
               Kopiraj poruku za roditelja
             </button>
             {copy === "copied" ? (
-              <span role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+              <span role="status" className={`text-sm font-medium ${TONE.ok}`}>
                 Poruka je kopirana
               </span>
             ) : null}
@@ -95,22 +96,22 @@ export function StudentPreview({
       {load.state === "loading" ? <p className="text-sm text-zinc-500">Učitavanje mišljenja…</p> : null}
 
       {load.state === "error" ? (
-        <div role="alert" className="flex flex-col items-start gap-3 text-sm text-red-700 dark:text-red-400">
+        <div role="alert" className={`${ALERT.error} flex flex-col items-start gap-3`}>
           <p>{load.message}</p>
-          <button type="button" onClick={retry} className={BUTTON_SECONDARY}>
+          <button type="button" onClick={retry} className={BUTTON.secondary}>
             Pokušaj ponovo
           </button>
         </div>
       ) : null}
 
       {load.state === "ready" && load.sections.length === 0 ? (
-        <p className="text-zinc-600 dark:text-zinc-400">Još nema sačuvanih mišljenja</p>
+        <p className="text-zinc-600">Još nema sačuvanih mišljenja</p>
       ) : null}
 
       {load.state === "ready"
         ? load.sections.map((s) => (
             <section key={s.category} data-section={s.category}>
-              <h3 className="mb-1 text-sm font-semibold text-zinc-700 dark:text-zinc-300">{s.title}</h3>
+              <h3 className="mb-1 text-sm font-semibold text-zinc-700">{s.title}</h3>
               <p className="whitespace-pre-wrap leading-relaxed">{s.body}</p>
             </section>
           ))
@@ -118,7 +119,7 @@ export function StudentPreview({
 
       {copy === "manual" ? (
         <div className="flex flex-col gap-2">
-          <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">
+          <p role="alert" className={ALERT.warn}>
             Automatsko kopiranje nije uspelo. Tekst ispod je označen — kopirajte ga ručno (Ctrl+C, ili dugim
             pritiskom na telefonu).
           </p>
@@ -129,7 +130,7 @@ export function StudentPreview({
             rows={Math.min(14, message.split("\n").length + 1)}
             aria-label="Poruka za roditelja"
             onFocus={(e) => e.currentTarget.select()}
-            className="w-full rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-base dark:border-zinc-700 dark:bg-zinc-950"
+            className="w-full rounded-md border border-zinc-300 bg-zinc-50 p-3 text-base text-zinc-900"
           />
         </div>
       ) : null}

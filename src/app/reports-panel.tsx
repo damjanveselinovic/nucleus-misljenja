@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { formatTime } from "@/lib/client-utils";
 import { REPORT_KIND_LABELS, countOpen, type RosterReport } from "@/lib/reports/types";
 import { CATEGORIES, type CategoryKey } from "@/lib/students/types";
-import { BUTTON_SECONDARY, Modal } from "./modal";
+import { Modal } from "./modal";
+import { ALERT, BUTTON, HINT } from "./ui";
 import { listReportsAction, resolveReportAction } from "./report-actions";
 
 function without<T>(record: Record<number, T>, id: number): Record<number, T> {
@@ -77,14 +78,14 @@ export function ReportsPanel({
       onClose={onClose}
       size="lg"
     >
-      {refresh.state === "loading" ? <p className="text-sm text-zinc-500">Osvežavanje prijava…</p> : null}
+      {refresh.state === "loading" ? <p className={HINT}>Osvežavanje prijava…</p> : null}
       {refresh.state === "failed" ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p role="alert" className={ALERT.error}>
           {refresh.message} Prikazane su prijave učitane sa stranicom.
         </p>
       ) : null}
       {reports.length === 0 && refresh.state !== "loading" ? (
-        <p className="text-zinc-600 dark:text-zinc-400">Nema prijava za ovaj period.</p>
+        <p className="text-zinc-600">Nema prijava za ovaj period.</p>
       ) : null}
 
       <ul className="flex flex-col gap-3">
@@ -97,8 +98,8 @@ export function ReportsPanel({
               data-status={r.status}
               className={`rounded-lg border px-4 py-3 ${
                 isOpen
-                  ? "border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/40"
-                  : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+                  ? "border-amber-300 bg-amber-50/60"
+                  : "border-zinc-200 bg-white"
               }`}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -108,28 +109,28 @@ export function ReportsPanel({
                 <span
                   className={`rounded px-2 py-0.5 text-xs font-semibold ${
                     isOpen
-                      ? "bg-amber-200 text-amber-950 dark:bg-amber-800 dark:text-amber-50"
-                      : "bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100"
+                      ? "bg-amber-200 text-amber-950"
+                      : "bg-emerald-100 text-emerald-900"
                   }`}
                 >
                   {isOpen ? "Otvorena" : "Rešena"}
                 </span>
               </div>
-              <p className="mt-1 text-sm text-zinc-700 dark:text-zinc-300">
+              <p className="mt-1 text-sm text-zinc-700">
                 <strong>{REPORT_KIND_LABELS[r.kind]}</strong> · {CATEGORY_LABEL[r.category]} · nastavnik: {r.teacherName}
                 {r.group ? ` · grupa ${r.group}` : ""}
                 {r.studentId ? ` · ID ${r.studentId}` : ""}
               </p>
               {r.note ? <p className="mt-2 whitespace-pre-wrap text-sm">{r.note}</p> : null}
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-zinc-500">
+                <p className={HINT}>
                   Poslato {formatTime(r.createdAt)}
                   {r.resolvedAt ? ` · rešeno ${formatTime(r.resolvedAt)}` : ""}
                 </p>
                 {isOpen ? (
                   <button
                     type="button"
-                    className={`${BUTTON_SECONDARY} h-8 px-3`}
+                    className={`${BUTTON.secondary} h-8 px-3`}
                     disabled={pending[r.id]}
                     onClick={() => resolve(r)}
                   >
@@ -138,7 +139,7 @@ export function ReportsPanel({
                 ) : null}
               </div>
               {errors[r.id] ? (
-                <p role="alert" className="mt-1 text-sm text-red-700 dark:text-red-400">
+                <p role="alert" className={`${ALERT.error} mt-2`}>
                   {errors[r.id]}
                 </p>
               ) : null}

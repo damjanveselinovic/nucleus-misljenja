@@ -10,14 +10,12 @@ import {
   type SubmitReportInput,
 } from "@/lib/reports/types";
 import { CATEGORIES, type Assignment, type CategoryKey, type Student, type Teacher } from "@/lib/students/types";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, Modal, closeDialog } from "./modal";
+import { Modal, closeDialog } from "./modal";
 import { submitReportAction } from "./report-actions";
+import { ALERT, BUTTON, INPUT, LABEL, TEXTAREA } from "./ui";
 
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.key, c.label])) as Record<CategoryKey, string>;
 
-const INPUT =
-  "h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-base text-zinc-900 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100";
-const LABEL = "text-sm font-medium text-zinc-700 dark:text-zinc-300";
 
 /** Omit that keeps each member of a union separate. */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -66,7 +64,7 @@ function useReportSubmission(onSubmitted: (report: RosterReport) => void) {
 
 function SentMessage() {
   return (
-    <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+    <p role="status" className={`${ALERT.ok} font-medium`}>
       Prijava je poslata
     </p>
   );
@@ -75,17 +73,17 @@ function SentMessage() {
 function FormActions({ sending, sent }: { sending: boolean; sent: boolean }) {
   if (sent) {
     return (
-      <button type="button" className={BUTTON_PRIMARY} onClick={(e) => closeDialog(e.currentTarget)}>
+      <button type="button" className={BUTTON.primary} onClick={(e) => closeDialog(e.currentTarget)}>
         Zatvori
       </button>
     );
   }
   return (
     <>
-      <button type="submit" className={BUTTON_PRIMARY} disabled={sending} aria-busy={sending}>
+      <button type="submit" className={BUTTON.primary} disabled={sending} aria-busy={sending}>
         {sending ? "Slanje…" : "Pošalji prijavu"}
       </button>
-      <button type="button" className={BUTTON_SECONDARY} onClick={(e) => closeDialog(e.currentTarget)}>
+      <button type="button" className={BUTTON.secondary} onClick={(e) => closeDialog(e.currentTarget)}>
         Otkaži
       </button>
     </>
@@ -94,7 +92,7 @@ function FormActions({ sending, sent }: { sending: boolean; sent: boolean }) {
 
 function ErrorText({ send }: { send: SendState }) {
   return send.state === "editing" && send.error ? (
-    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+    <p role="alert" className={ALERT.error}>
       {send.error}
     </p>
   ) : null;
@@ -122,7 +120,7 @@ function NoteField({ id, value, onChange, disabled }: { id: string; value: strin
         maxLength={MAX_NOTE_LENGTH}
         rows={3}
         disabled={disabled}
-        className="w-full resize-y rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-900 outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-600/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+        className={TEXTAREA}
       />
     </Field>
   );
@@ -180,7 +178,7 @@ export function MissingStudentForm({
         </>
       ) : (
         <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="text-sm text-zinc-600">
             Prijava je zahtev za proveru. Spisak i mišljenja se ne menjaju dok administrator ne ispravi Excel.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -269,7 +267,7 @@ export function ExtraStudentForm({
         </>
       ) : (
         <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-zinc-50 px-4 py-3 text-sm dark:bg-zinc-950">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm">
             <dt className="text-zinc-500">Učenik</dt>
             <dd className="font-medium">
               {student.firstName} {student.lastName}

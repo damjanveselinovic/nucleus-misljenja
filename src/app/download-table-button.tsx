@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ALERT, BUTTON } from "./ui";
 
 export type DownloadState =
   | { state: "idle" }
@@ -60,7 +61,7 @@ export function DownloadTableButton({ status, onClick }: { status: DownloadState
       onClick={onClick}
       disabled={preparing}
       aria-busy={preparing}
-      className="inline-flex h-9 items-center rounded-md border border-sky-700 bg-sky-700 px-3 text-sm font-medium text-white shadow-sm hover:bg-sky-800 disabled:cursor-wait disabled:opacity-70 dark:border-sky-500 dark:bg-sky-600"
+      className={BUTTON.primary}
     >
       {preparing ? "Priprema tabele…" : "Preuzmi tabelu"}
     </button>
@@ -70,7 +71,7 @@ export function DownloadTableButton({ status, onClick }: { status: DownloadState
 export function DownloadErrorAlert({ status, onDismiss }: { status: DownloadState; onDismiss: () => void }) {
   if (status.state !== "failed") return null;
   return (
-    <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+    <div role="alert" className={ALERT.error}>
       <div className="flex items-start justify-between gap-3">
         <p className="font-semibold">{status.message}</p>
         <button type="button" onClick={onDismiss} className="shrink-0 underline">

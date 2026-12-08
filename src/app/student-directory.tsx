@@ -4,7 +4,8 @@ import { getOpinionPeriod, type OpinionPeriod } from "@/lib/opinions/period";
 import { loadCurrentOpinions } from "@/lib/opinions/repository";
 import { listReports } from "@/lib/reports/repository";
 import { loadRoster } from "@/lib/students/load";
-import { LoginForm } from "./login-form";
+import { AppFrame, AppHeader } from "./app-header";
+import { CenteredScreen, LoginScreen } from "./login-screen";
 import { StudentBrowser, type OpinionsProp, type ReportsProp } from "./student-browser";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -48,9 +49,11 @@ export async function StudentDirectory({ searchParams }: { searchParams: SearchP
   const config = accessConfig();
   if (!config.ok) {
     return (
-      <Notice title="Pristup nije podešen.">
-        <p>{config.reason} Dok to nije ispravljeno, podaci nisu dostupni.</p>
-      </Notice>
+      <CenteredScreen title="Nukleus Mis">
+        <Notice title="Pristup nije podešen.">
+          <p>{config.reason} Dok to nije ispravljeno, podaci nisu dostupni.</p>
+        </Notice>
+      </CenteredScreen>
     );
   }
   let session;
@@ -59,12 +62,14 @@ export async function StudentDirectory({ searchParams }: { searchParams: SearchP
   } catch (error) {
     console.error("[auth] session check failed:", error instanceof Error ? error.message : error);
     return (
-      <Notice title="Prijava trenutno nije moguća.">
-        <p>Server ne može da proveri prijavu (baza nije dostupna). Pokušajte ponovo za nekoliko trenutaka.</p>
-      </Notice>
+      <CenteredScreen title="Nukleus Mis">
+        <Notice title="Prijava trenutno nije moguća.">
+          <p>Server ne može da proveri prijavu (baza nije dostupna). Pokušajte ponovo za nekoliko trenutaka.</p>
+        </Notice>
+      </CenteredScreen>
     );
   }
-  if (!session) return <LoginForm />;
+  if (!session) return <LoginScreen />;
 
   const isAdmin = session.role === "admin";
   const period = getOpinionPeriod();
@@ -76,19 +81,27 @@ export async function StudentDirectory({ searchParams }: { searchParams: SearchP
     searchParams,
   ]);
 
+  const header = <AppHeader role={session.role} periodLabel={period.label} isTestPeriod={period.isOverride} />;
+
   if (result.status === "missing") {
     return (
-      <Notice title="Excel šablon sa spiskom učenika nije pronađen.">
-        <p>{result.message}</p>
-      </Notice>
+      <AppFrame>
+        {header}
+        <Notice title="Excel šablon sa spiskom učenika nije pronađen.">
+          <p>{result.message}</p>
+        </Notice>
+      </AppFrame>
     );
   }
 
   if (result.status === "error") {
     return (
-      <Notice title="Spisak učenika nije moguće učitati.">
-        <p>{result.message}</p>
-      </Notice>
+      <AppFrame>
+        {header}
+        <Notice title="Spisak učenika nije moguće učitati.">
+          <p>{result.message}</p>
+        </Notice>
+      </AppFrame>
     );
   }
 
@@ -97,16 +110,8 @@ export async function StudentDirectory({ searchParams }: { searchParams: SearchP
 
   return (
     <>
-      <p className="-mt-3 mb-4 text-sm text-zinc-600 dark:text-zinc-400">
-        Mišljenja za period: <strong className="text-zinc-900 dark:text-zinc-100">{period.label}</strong>
-        {period.isOverride ? (
-          <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900 dark:text-amber-100">
-            PROBNI PERIOD (OPINION_PERIOD)
-          </span>
-        ) : null}
-      </p>
       {process.env.NODE_ENV !== "production" && warnings.length > 0 ? (
-        <details className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        <details className="mx-auto mt-4 w-full max-w-6xl rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <summary className="cursor-pointer font-medium">Upozorenja pri čitanju Excela ({warnings.length})</summary>
           <ul className="mt-2 list-disc pl-5">
             {warnings.map((w) => (
@@ -123,6 +128,8 @@ export async function StudentDirectory({ searchParams }: { searchParams: SearchP
         opinions={opinions}
         reports={reports}
         role={session.role}
+        periodLabel={period.label}
+        isTestPeriod={period.isOverride}
       />
     </>
   );
@@ -130,10 +137,7 @@ export async function StudentDirectory({ searchParams }: { searchParams: SearchP
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div
-      role="alert"
-      className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
-    >
+    <div role="alert" className="w-full rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <p className="mb-1 font-semibold">{title}</p>
       {children}
     </div>
